@@ -84,8 +84,9 @@ class Program
         service.CreateNewSite(zipFile, siteName, port, hostingSettings: ReadHostingSettings());
     }
 
-    // Asks for the application pool's Start Mode and Idle Time-out and the site's Preload
-    // Enabled; Enter keeps the default shown, which keeps the application warm.
+    // Asks for the application pool's Start Mode, Idle Time-out and recycle interval and the
+    // site's Preload Enabled; Enter keeps the default shown, which keeps the application warm
+    // and running.
     static HostingSettings ReadHostingSettings()
     {
         Console.Write("Application pool start mode - AlwaysRunning or OnDemand (default AlwaysRunning): ");
@@ -98,6 +99,10 @@ class Program
         var idleInput = Console.ReadLine();
         int idleTimeout = int.TryParse(idleInput, out int parsedIdle) ? parsedIdle : 0;
 
+        Console.Write("Application pool regular recycle interval in minutes, 0 = never (default 0): ");
+        var recycleInput = Console.ReadLine();
+        int recycleInterval = int.TryParse(recycleInput, out int parsedRecycle) ? parsedRecycle : 0;
+
         Console.Write("Site preload enabled - Y or N (default Y): ");
         var preloadInput = Console.ReadLine()?.Trim();
         bool preload = !string.Equals(preloadInput, "N", StringComparison.OrdinalIgnoreCase);
@@ -106,6 +111,7 @@ class Program
         {
             StartMode = startMode,
             IdleTimeoutMinutes = idleTimeout,
+            RecycleIntervalMinutes = recycleInterval,
             PreloadEnabled = preload,
         };
     }

@@ -36,6 +36,8 @@ public sealed class MainViewModel : ObservableObject
         PortDownCommand = new RelayCommand(() => StepPort(-1));
         IdleTimeoutUpCommand = new RelayCommand(() => StepIdleTimeout(+1));
         IdleTimeoutDownCommand = new RelayCommand(() => StepIdleTimeout(-1));
+        RecycleIntervalUpCommand = new RelayCommand(() => StepRecycleInterval(+1));
+        RecycleIntervalDownCommand = new RelayCommand(() => StepRecycleInterval(-1));
         EditAppSettingsCommand = new RelayCommand(EditAppSettings, () => ConfigureSite && HasAppSettingsTemplate);
         EditWebConfigCommand = new RelayCommand(EditWebConfig, () => ConfigureSite && HasWebConfigTemplate);
         ExitCommand = new RelayCommand(() => Application.Current.Shutdown());
@@ -57,6 +59,8 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand PortDownCommand { get; }
     public RelayCommand IdleTimeoutUpCommand { get; }
     public RelayCommand IdleTimeoutDownCommand { get; }
+    public RelayCommand RecycleIntervalUpCommand { get; }
+    public RelayCommand RecycleIntervalDownCommand { get; }
     public RelayCommand EditAppSettingsCommand { get; }
     public RelayCommand EditWebConfigCommand { get; }
     public RelayCommand ExitCommand { get; }
@@ -262,6 +266,7 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _idleTimeout, value))
             {
                 OnPropertyChanged(nameof(IdleTimeoutInvalid));
+                OnPropertyChanged(nameof(HostingSettingsInvalid));
                 RefreshCommands();
             }
         }
@@ -270,6 +275,30 @@ public sealed class MainViewModel : ObservableObject
     // Blocks the deploy while the idle time-out is empty or outside what IIS accepts.
     public bool IdleTimeoutInvalid =>
         !int.TryParse(IdleTimeout, out var minutes) || minutes < 0 || minutes > HostingSettings.MaxIdleTimeoutMinutes;
+
+    // IIS: App Pool > Recycling > Regular Time Interval. 0 never recycles on a timer (IIS's own
+    // default is 1740 minutes, a restart every 29 hours).
+    private string _recycleInterval = "0";
+    public string RecycleInterval
+    {
+        get => _recycleInterval;
+        set
+        {
+            if (SetProperty(ref _recycleInterval, value))
+            {
+                OnPropertyChanged(nameof(RecycleIntervalInvalid));
+                OnPropertyChanged(nameof(HostingSettingsInvalid));
+                RefreshCommands();
+            }
+        }
+    }
+
+    // Blocks the deploy while the recycle interval is empty or outside what IIS accepts.
+    public bool RecycleIntervalInvalid =>
+        !int.TryParse(RecycleInterval, out var minutes) || minutes < 0 || minutes > HostingSettings.MaxRecycleIntervalMinutes;
+
+    // Either number of the application pool settings keeps the deploy from starting.
+    public bool HostingSettingsInvalid => IdleTimeoutInvalid || RecycleIntervalInvalid;
 
     private bool _preloadEnabled = true;
     public bool PreloadEnabled
@@ -284,6 +313,13 @@ public sealed class MainViewModel : ObservableObject
     {
         int value = int.TryParse(IdleTimeout, out var parsed) ? parsed : 0;
         IdleTimeout = Math.Clamp(value + delta, 0, HostingSettings.MaxIdleTimeoutMinutes).ToString();
+    }
+
+    // The same for the recycle interval.
+    private void StepRecycleInterval(int delta)
+    {
+        int value = int.TryParse(RecycleInterval, out var parsed) ? parsed : 0;
+        RecycleInterval = Math.Clamp(value + delta, 0, HostingSettings.MaxRecycleIntervalMinutes).ToString();
     }
 
     // Configuring a new site in-wizard: optionally seed appsettings.json / web.config from
@@ -538,7 +574,7 @@ public sealed class MainViewModel : ObservableObject
         return CurrentStep switch
         {
             WizardStep.Package => !string.IsNullOrEmpty(SelectedZipPath) && !IsBusy,
-            WizardStep.Configure => Mode != null && !IsBusy && !IdleTimeoutInvalid
+            WizardStep.Configure => Mode != null && !IsBusy && !HostingSettingsInvalid
                 && ((IsUpdateMode && SelectedTarget != null)
                     || (IsInstallMode && !string.IsNullOrWhiteSpace(NewSiteName) && !ConfigurationIncomplete)),
             _ => false,
@@ -582,6 +618,7 @@ public sealed class MainViewModel : ObservableObject
         AppPoolPassword = string.Empty;
         AppPoolStartMode = StartMode.AlwaysRunning;
         IdleTimeout = "0";
+        RecycleInterval = "0";
         PreloadEnabled = true;
         _templatesLoaded = false;
         _browseUrl = null;
@@ -714,6 +751,7 @@ public sealed class MainViewModel : ObservableObject
         {
             StartMode = AppPoolStartMode,
             IdleTimeoutMinutes = int.TryParse(IdleTimeout, out var idleMinutes) ? idleMinutes : 0,
+            RecycleIntervalMinutes = int.TryParse(RecycleInterval, out var recycleMinutes) ? recycleMinutes : 0,
             PreloadEnabled = PreloadEnabled,
         };
 

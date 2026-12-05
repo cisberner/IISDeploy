@@ -585,7 +585,7 @@ public sealed class DeploymentService
         }
     }
 
-    // Sets the application pool's Start Mode and Idle Time-out and the site's Preload Enabled
+    // Sets the application pool's Start Mode, Idle Time-out and recycle interval and the site's Preload Enabled
     // (an attribute of the site's root application, where IIS Manager shows it as a site
     // setting), then logs each value with the one it replaced. A failure is only a warning:
     // the files are deployed either way, and the values can still be set in IIS Manager.
@@ -602,15 +602,19 @@ public sealed class DeploymentService
 
             if (appPool == null)
             {
-                Log($"WARNING: Application pool '{poolName}' not found; Start Mode and Idle Time-out were not set.");
+                Log($"WARNING: Application pool '{poolName}' not found; Start Mode, Idle Time-out and the recycle interval were not set.");
             }
             else
             {
                 changes.Add($"Start Mode: {DescribeChange(appPool.StartMode, settings.StartMode)}");
                 changes.Add("Idle Time-out (minutes): "
                     + DescribeChange((int)appPool.ProcessModel.IdleTimeout.TotalMinutes, settings.IdleTimeoutMinutes));
+                changes.Add("Recycling, Regular Time Interval (minutes): "
+                    + DescribeChange((int)appPool.Recycling.PeriodicRestart.Time.TotalMinutes, settings.RecycleIntervalMinutes));
                 appPool.StartMode = settings.StartMode;
                 appPool.ProcessModel.IdleTimeout = TimeSpan.FromMinutes(settings.IdleTimeoutMinutes);
+                // Only the interval: Specific Times set in IIS Manager stay as they are.
+                appPool.Recycling.PeriodicRestart.Time = TimeSpan.FromMinutes(settings.RecycleIntervalMinutes);
             }
 
             changes.Add($"Preload Enabled: {DescribeChange((bool)rootApp["preloadEnabled"], settings.PreloadEnabled)}");
