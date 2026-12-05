@@ -471,8 +471,17 @@ public sealed class DeploymentService
         Log("Deployment complete.");
 
         // 6. Apply the hosting settings while the site is stopped, so the app pool starts
-        //    with them.
-        ApplyHostingSettings(serverManager, selectedSite, hostingSettings);
+        //    with them. On a ServerManager of their own, as for a new site: the one above has
+        //    committed already (the stops), and a value set on a site object read before a
+        //    commit is not saved. Seen on IIS: an update logged "Preload Enabled: False (was
+        //    True)" and the site kept True, while the pool's values, read after the commits,
+        //    were saved.
+        using (var settingsManager = new ServerManager())
+        {
+            var site = settingsManager.Sites[siteName];
+            if (site != null)
+                ApplyHostingSettings(settingsManager, site, hostingSettings);
+        }
 
         // 7. Start App Pool
         if (appPool != null && appPool.State == ObjectState.Stopped)
