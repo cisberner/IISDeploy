@@ -266,7 +266,10 @@ public sealed class DeploymentService
 
             Log($"Creating application pool '{siteName}'...");
             var appPool = serverManager.ApplicationPools.Add(siteName);
-            appPool.ManagedRuntimeVersion = "v4.0";
+            // .NET CLR version: No Managed Code. The application is ASP.NET Core and brings its
+            // own runtime; "v4.0" only loaded .NET Framework (ASP.NET 4.x, when that IIS feature
+            // is installed) into the worker process for nothing (CVE-2026-142748).
+            appPool.ManagedRuntimeVersion = string.Empty;
 
             // Optional custom application pool identity (IIS: App Pool > Advanced
             // Settings > Identity > Custom account).
