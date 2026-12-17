@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using IISDeploy.Core;
@@ -309,17 +310,19 @@ public sealed class MainViewModel : ObservableObject
 
     // Nudges the idle time-out up or down (spinner buttons), keeping it within 0 and the
     // IIS maximum. A non-numeric value falls back to the default of 0.
-    private void StepIdleTimeout(int delta)
-    {
-        int value = int.TryParse(IdleTimeout, out var parsed) ? parsed : 0;
-        IdleTimeout = Math.Clamp(value + delta, 0, HostingSettings.MaxIdleTimeoutMinutes).ToString();
-    }
+    private void StepIdleTimeout(int delta) =>
+        IdleTimeout = StepMinutes(IdleTimeout, delta, HostingSettings.MaxIdleTimeoutMinutes);
 
     // The same for the recycle interval.
-    private void StepRecycleInterval(int delta)
+    private void StepRecycleInterval(int delta) =>
+        RecycleInterval = StepMinutes(RecycleInterval, delta, HostingSettings.MaxRecycleIntervalMinutes);
+
+    // As a double: the box takes any number of digits, and one beyond the range of an int has to
+    // stop at the maximum, not wrap round or count as no number and become 0.
+    private static string StepMinutes(string text, int delta, int maximum)
     {
-        int value = int.TryParse(RecycleInterval, out var parsed) ? parsed : 0;
-        RecycleInterval = Math.Clamp(value + delta, 0, HostingSettings.MaxRecycleIntervalMinutes).ToString();
+        double value = double.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+        return ((int)Math.Clamp(value + delta, 0, maximum)).ToString(CultureInfo.InvariantCulture);
     }
 
     // Configuring a new site in-wizard: optionally seed appsettings.json / web.config from

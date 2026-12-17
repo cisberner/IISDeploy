@@ -63,7 +63,10 @@ class Program
         }
 
         var selectedSite = sites[selectedIndex - 1];
-        service.DeployToSite(selectedSite.Name, zipFile, ReadHostingSettings());
+        if (ReadHostingSettings() is not { } hostingSettings)
+            return;
+
+        service.DeployToSite(selectedSite.Name, zipFile, hostingSettings);
     }
 
     static void CreateNewSite(DeploymentService service, string zipFile)
@@ -81,31 +84,45 @@ class Program
         var portInput = Console.ReadLine();
         int port = int.TryParse(portInput, out int parsedPort) ? parsedPort : 443;
 
-        service.CreateNewSite(zipFile, siteName, port, hostingSettings: ReadHostingSettings());
+        if (ReadHostingSettings() is not { } hostingSettings)
+            return;
+
+        service.CreateNewSite(zipFile, siteName, port, hostingSettings: hostingSettings);
     }
 
     // Asks for the application pool's Start Mode, Idle Time-out and recycle interval and the
     // site's Preload Enabled; Enter keeps the default shown, which keeps the application warm
-    // and running.
-    static HostingSettings ReadHostingSettings()
+    // and running. Anything else that is no valid answer is an error, never the default: null
+    // then, and nothing is deployed.
+    static HostingSettings? ReadHostingSettings()
     {
         Console.Write("Application pool start mode - AlwaysRunning or OnDemand (default AlwaysRunning): ");
-        var startModeInput = Console.ReadLine()?.Trim();
-        var startMode = string.Equals(startModeInput, nameof(StartMode.OnDemand), StringComparison.OrdinalIgnoreCase)
-            ? StartMode.OnDemand
-            : StartMode.AlwaysRunning;
+        StartMode startMode;
+        switch (Console.ReadLine()?.Trim().ToUpperInvariant())
+        {
+            case null or "" or "ALWAYSRUNNING": startMode = StartMode.AlwaysRunning; break;
+            case "ONDEMAND": startMode = StartMode.OnDemand; break;
+            default:
+                Console.WriteLine("ERROR: Invalid start mode. Enter AlwaysRunning or OnDemand.");
+                return null;
+        }
 
-        Console.Write("Application pool idle time-out in minutes, 0 = never (default 0): ");
-        var idleInput = Console.ReadLine();
-        int idleTimeout = int.TryParse(idleInput, out int parsedIdle) ? parsedIdle : 0;
+        if (ReadMinutes("Application pool idle time-out", HostingSettings.MaxIdleTimeoutMinutes) is not int idleTimeout)
+            return null;
 
-        Console.Write("Application pool regular recycle interval in minutes, 0 = never (default 0): ");
-        var recycleInput = Console.ReadLine();
-        int recycleInterval = int.TryParse(recycleInput, out int parsedRecycle) ? parsedRecycle : 0;
+        if (ReadMinutes("Application pool regular recycle interval", HostingSettings.MaxRecycleIntervalMinutes) is not int recycleInterval)
+            return null;
 
         Console.Write("Site preload enabled - Y or N (default Y): ");
-        var preloadInput = Console.ReadLine()?.Trim();
-        bool preload = !string.Equals(preloadInput, "N", StringComparison.OrdinalIgnoreCase);
+        bool preload;
+        switch (Console.ReadLine()?.Trim().ToUpperInvariant())
+        {
+            case null or "" or "Y" or "YES": preload = true; break;
+            case "N" or "NO": preload = false; break;
+            default:
+                Console.WriteLine("ERROR: Invalid answer for preload enabled. Enter Y or N.");
+                return null;
+        }
 
         return new HostingSettings
         {
@@ -114,5 +131,21 @@ class Program
             RecycleIntervalMinutes = recycleInterval,
             PreloadEnabled = preload,
         };
+    }
+
+    // Asks for a number of minutes: Enter is the default of 0, and text that is no number from 0
+    // to the maximum is an error (null).
+    static int? ReadMinutes(string setting, int maximum)
+    {
+        Console.Write($"{setting} in minutes, 0 = never (default 0): ");
+        var input = Console.ReadLine()?.Trim();
+        if (string.IsNullOrEmpty(input))
+            return 0;
+
+        if (int.TryParse(input, out int minutes) && minutes >= 0 && minutes <= maximum)
+            return minutes;
+
+        Console.WriteLine($"ERROR: Invalid value '{input}'. {setting}: enter a number from 0 to {maximum}.");
+        return null;
     }
 }
