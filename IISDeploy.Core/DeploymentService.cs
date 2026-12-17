@@ -308,6 +308,11 @@ public sealed class DeploymentService
         // above. The *.deployment.* templates themselves are skipped silently.
         ExtractZipToFolder(zipFile, siteFolder);
 
+        // A site that still has to be configured gets its application pool stopped as well, and
+        // before the settings: IIS started the pool when it was created, and with AlwaysRunning
+        // it would run a worker process for an application without its settings.
+        bool poolStopped = !startAfterInstall && StopNewPool(siteName);
+
         // Only now that the files are in place: with AlwaysRunning and Preload Enabled IIS
         // starts the application as soon as the change is committed.
         using (var serverManager = new ServerManager())
@@ -328,8 +333,33 @@ public sealed class DeploymentService
             // Leave the new site stopped so it can be configured before first start.
             Log("Done.");
             Log($"The new site '{siteName}' is installed, but needs to be configured before starting.");
+            if (poolStopped)
+                Log($"Its application pool '{siteName}' is stopped too: once configured, start the pool and then the site.");
         }
         return true;
+    }
+
+    // Stops the application pool of a new site. Returns false, with a warning, when it still runs.
+    private bool StopNewPool(string siteName)
+    {
+        try
+        {
+            using var serverManager = new ServerManager();
+            var pool = serverManager.ApplicationPools[siteName];
+            if (pool == null)
+                return false;
+
+            if (pool.State == ObjectState.Started || pool.State == ObjectState.Starting)
+                pool.Stop();
+
+            Log("App Pool stopped.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log($"WARNING: Could not stop the application pool: {ex.Message}");
+            return false;
+        }
     }
 
     private void StartNewSite(string siteName)
